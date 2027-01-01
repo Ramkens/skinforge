@@ -1,0 +1,94 @@
+name: Build and release
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v4
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build
+        run: |
+          chmod +x gradlew
+          ./gradlew build --no-daemon -x test
+
+      - name: Run headless tests
+        run: ./gradlew test --no-daemon
+
+      - name: Collect the mod jar
+        run: |
+          mkdir -p dist
+          find build/libs -maxdepth 1 -name 'skinforge-*.jar' \
+            ! -name '*-sources.jar' ! -name '*-dev.jar' -exec cp {} dist/ \;
+          ls -l dist
+          test "$(ls dist | wc -l)" -eq 1
+
+      - name: Upload the artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: skinforge
+          path: dist/*.jar
+          if-no-files-found: error
+
+      - name: Upload the test report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-report
+          path: build/reports/tests/
+          if-no-files-found: ignore
+
+      # The rolling release should point to this commit and hold only the newest jar.
+      - name: Move the "latest" tag
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git tag -f latest
+          git push -f origin refs/tags/latest
+          for asset in $(gh release view latest --json assets --jq '.assets[].name' 2>/dev/null || true); do
+            [ -e "dist/$asset" ] || gh release delete-asset latest "$asset" --yes
+          done
+
+      - name: Publish the "latest" release
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: SkinForge (latest build)
+          body: |
+            Automatic build of commit ${{ github.sha }}.
+
+            Minecraft 1.21.11, Fabric Loader 0.18.4 or newer, Fabric API.
+          files: dist/*.jar
+          fail_on_unmatched_files: true
+
+      - name: Publish the version release
+        if: ${{ startsWith(github.ref, 'refs/tags/v') }}
+        uses: softprops/action-gh-release@v2
+        with:
+          name: SkinForge ${{ github.ref_name }}
+          generate_release_notes: true
+          files: dist/*.jar
+          fail_on_unmatched_files: true

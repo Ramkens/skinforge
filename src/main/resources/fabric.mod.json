@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "id": "skinforge",
+  "version": "${version}",
+  "name": "SkinForge",
+  "description": "Swap player skins and 3D models while you play. Client-side only, no restart and no server mod needed.",
+  "authors": ["SkinForge contributors"],
+  "license": "MIT",
+  "icon": "assets/skinforge/icon.png",
+  "environment": "client",
+  "entrypoints": {
+    "client": ["dev.skinforge.SkinForgeClient"]
+  },
+  "mixins": [
+    {
+      "config": "skinforge.mixins.json",
+      "environment": "client"
+    }
+  ],
+  "depends": {
+    "fabricloader": ">=0.18.4",
+    "minecraft": "1.21.11",
+    "java": ">=21",
+    "fabric-api": "*"
+  }
+}
